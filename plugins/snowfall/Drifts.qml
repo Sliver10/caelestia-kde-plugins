@@ -147,7 +147,6 @@ Item {
             const pale = bank.paintFill;
             const cool = Qt.rgba(pale.r * 0.71, pale.g * 0.8, Math.min(1, pale.b * 0.965), 1);
             const shade = Qt.rgba(pale.r * 0.84, pale.g * 0.91, pale.b, 1);
-            const light = Qt.rgba(Math.min(1, pale.r + 0.018), Math.min(1, pale.g + 0.018), pale.b * 0.985, 1);
             const warm = Qt.rgba(Math.min(1, pale.r + 0.033), Math.min(1, pale.g + 0.018), Math.max(0, pale.b - 0.035), 1);
             const surface = [];
             for (let x = -6; x <= bank.width + 6; x += 5)
@@ -164,13 +163,6 @@ Item {
             };
             paintBody(cool, 7);
             paintBody(shade, 0);
-            const shelf = [];
-            let broad = -1000;
-            for (const sample of surface) {
-                if (sample.x < bank.width * 0.76)
-                    broad = Math.max(broad, root.ridgeAt(sample.x));
-                shelf.push(Math.min(sample.x * 0.05, Math.max(0, broad - 0.16) * bottom, Math.max(0, bottom - sample.y - 8)));
-            }
             for (let i = 2; i < surface.length - 1; ++i) {
                 const here = surface[i];
                 const last = surface[i - 1];

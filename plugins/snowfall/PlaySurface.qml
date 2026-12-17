@@ -19,6 +19,7 @@ MouseArea {
     acceptedButtons: Qt.LeftButton
     property real previousX: 0
     property real previousY: 0
+    property bool pressConsumed: false
     property real keyboardX: width / 2
     activeFocusOnTab: enabled && sceneInteraction && drifts.visible
 
@@ -80,8 +81,10 @@ MouseArea {
         root.previousX = mouse.x;
         root.previousY = mouse.y;
         if (root.sceneInteraction && root.garland.visible && mouse.y >= root.garland.y && mouse.y <= root.garland.y + root.garland.height
-                && root.garland.clickAt(mouse.x, mouse.y - root.garland.y))
+                && root.garland.clickAt(mouse.x, mouse.y - root.garland.y)) {
+            root.pressConsumed = true;
             return;
+        }
         if (root.bankInteraction && root.drifts.visible && mouse.y >= root.drifts.bankTop && mouse.y <= root.drifts.height) {
             root.drifts.digAt(mouse.x);
             return;
@@ -96,7 +99,7 @@ MouseArea {
             root.snow.pointerX = mouse.x;
             root.snow.pointerY = mouse.y;
         }
-        if (pressed) {
+        if (pressed && !root.pressConsumed) {
             if (root.bankInteraction && root.drifts.visible && mouse.y >= root.drifts.bankTop && mouse.y <= root.drifts.height)
                 root.drifts.digBetween(root.previousX, mouse.x);
             else if (root.sceneInteraction && root.frost.visible)
@@ -105,4 +108,6 @@ MouseArea {
             root.previousY = mouse.y;
         }
     }
+    onReleased: root.pressConsumed = false
+    onCanceled: root.pressConsumed = false
 }

@@ -23,10 +23,9 @@ Item {
     property int clipFrame: 0
     property int launchedFrame: 0
     property bool launched: false
-    property real dragVx: 0
-    property real dragVy: 0
     property double lastDragTime: 0
     property point grabOffset
+    property var dragSamples: []
     readonly property var frameCounts: [5, 14, 8, 11, 5, 6, 7]
     readonly property var rows: ({ idle: 0, walk: 1, run: 2, pounce: 3, leap: 4, sleep: 5, sniff: 6 })
     readonly property var clipSecondsFor: ({ idle: 2.2, walk: 4.0, run: 2.2, pounce: 2.6, leap: 1.15, sleep: 2.8, sniff: 3.6 })
@@ -59,9 +58,30 @@ Item {
         grounded = true;
         dragging = false;
         launched = false;
+        dragSamples = [];
     }
 
     signal disturbed(real x, real strength, real radius)
+
+    function releaseVelocity(): point {
+        const samples = root.dragSamples;
+        const now = Date.now();
+        const window = 120;
+        if (!samples || samples.length < 2)
+            return Qt.point(0, 0);
+        const last = samples[samples.length - 1];
+        if (now - last.t > window)
+            return Qt.point(0, 0);
+        let first = samples[0];
+        for (let i = 0; i < samples.length; ++i) {
+            if (last.t - samples[i].t <= window) {
+                first = samples[i];
+                break;
+            }
+        }
+        const span = Math.max(1, last.t - first.t) / 1000;
+        return Qt.point((last.x - first.x) / span, (last.y - first.y) / span);
+    }
 
     function chooseAction(forced): void {
         const options = drifts.visible ? ["idle", "walk", "run", "pounce", "leap", "sleep", "sniff"]
@@ -100,6 +120,10 @@ Item {
         if (!grounded) {
             vy += 650 * dt;
             x += vx * dt;
+            if (x <= 0 || x >= maxX) {
+                x = Math.max(0, Math.min(maxX, x));
+                vx = 0;
+            }
             y += vy * dt;
             if (vy >= 0 && y >= floorY) {
                 const impact = vy;
@@ -158,7 +182,7 @@ Item {
             clipSeconds = 1.2;
             clipFps = clipFpsFor.idle;
             vx = 0;
-        } else if (clock >= clipSeconds + (action === "idle" || action === "sleep" ? 3 : 0.8)) {
+        } else if (grounded && clock >= clipSeconds + (action === "idle" || action === "sleep" ? 3 : 0.8)) {
             chooseAction();
         }
         if (y < 0) {
@@ -204,9 +228,8 @@ Item {
             root.grabOffset = Qt.point(mouse.x, mouse.y);
             root.vx = 0;
             root.vy = 0;
-            root.dragVx = 0;
-            root.dragVy = 0;
             root.lastDragTime = Date.now();
+            root.dragSamples = [{ t: root.lastDragTime, x: root.x, y: root.y }];
             root.action = "leap";
             root.clock = 62;
             root.clipFps = 14;
@@ -219,32 +242,39 @@ Item {
             if (!root.dragging)
                 return;
             const now = Date.now();
-            const dt = Math.max(1, now - root.lastDragTime) / 1000;
             const nx = Math.max(0, Math.min(root.maxX, root.x + mouse.x - root.grabOffset.x));
             const ny = Math.max(0, Math.min(root.maxY, root.y + mouse.y - root.grabOffset.y));
-            root.dragVx = Math.max(-900, Math.min(900, (nx - root.x) / dt));
-            root.dragVy = Math.max(-900, Math.min(900, (ny - root.y) / dt));
             root.x = nx;
             root.y = ny;
             root.lastDragTime = now;
+            const samples = root.dragSamples.concat({ t: now, x: nx, y: ny });
+            while (samples.length > 12 || (samples.length > 2 && now - samples[0].t > 300))
+                samples.shift();
+            root.dragSamples = samples;
         }
         onReleased: {
             root.dragging = false;
             if (root.motionEnabled) {
-                const fresh = Date.now() - root.lastDragTime < 120;
-                root.vx = fresh ? root.dragVx : 0;
-                root.vy = fresh ? root.dragVy : 0;
+                const thrown = root.releaseVelocity();
+                root.vx = Math.max(-900, Math.min(900, thrown.x));
+                root.vy = Math.max(-900, Math.min(900, thrown.y));
                 root.grounded = false;
+                // Released at floor height the fox would land on the next tick before
+                // carrying any horizontal throw, so give it a short hop to arc with.
+                if (root.y >= root.floorY - 1 && Math.abs(root.vx) > 10)
+                    root.vy = Math.min(root.vy, -160);
             } else {
                 root.y = root.floorY;
                 root.grounded = true;
             }
+            root.dragSamples = [];
         }
         onCanceled: {
             root.dragging = false;
             root.vx = 0;
             root.vy = 0;
             root.grounded = false;
+            root.dragSamples = [];
         }
     }
 
